@@ -59,6 +59,7 @@ function authMsg(e){ const m=(e&&e.message)||'';
   if(/already (been )?registered|already exists/i.test(m)) return 'このメールアドレスは、別のアカウントで使われています';
   if(/Password should be at least|weak/i.test(m)) return 'パスワードは8文字以上で、英字と数字を混ぜてください';
   if(/rate limit|too many/i.test(m)) return '短い時間に何度も送りました。少したってから試してください';
+  if(/captcha/i.test(m)) return 'いたずら防止の確認がうまくいきませんでした。もう一度お試しください';
   if(/invalid.*email|Unable to validate email/i.test(m)) return 'メールアドレスの形が正しくありません';
   return m || 'うまくいきませんでした'; }
 const Live = (cfg) => {
@@ -68,7 +69,7 @@ const Live = (cfg) => {
   let name = '';
   return {
     mode:'live',
-    async signup(n, y, m){ const s=await sb.auth.getSession(); if(!s.data.session){ const r=await sb.auth.signInAnonymously(); if(r.error) throw new Error(r.error.message); }
+    async signup(n, y, m){ const s=await sb.auth.getSession(); if(!s.data.session){ const captchaToken=await window.yzCaptcha?.(); const r=await sb.auth.signInAnonymously({options:{captchaToken}}); if(r.error) throw new Error(r.error.message); }
       name=n; const g=await rpc('complete_signup',{p_display_name:n,p_birth_year:y,p_birth_month:m,p_terms_version:'2027-04'}); return g; },
     async status(){ const s=await sb.auth.getSession(); if(!s.data.session) return null; const r=one(await rpc('my_status')); if(!r||!r.age_group) return null;
       return {...r, name: r.display_name || name || 'あなた'}; },
@@ -90,8 +91,8 @@ const Live = (cfg) => {
       return {anon:!!u.is_anonymous, email:u.email||'', pending:u.new_email||'', hasPassword:!!(u.user_metadata&&u.user_metadata.has_password)}; },
     async linkEmail(email){ const {error}=await sb.auth.updateUser({email},{emailRedirectTo:BASE+'?linked=1'}); if(error) throw new Error(authMsg(error)); },
     async setPassword(pw){ const {error}=await sb.auth.updateUser({password:pw, data:{has_password:true}}); if(error) throw new Error(authMsg(error)); },
-    async login(email,pw){ const {error}=await sb.auth.signInWithPassword({email,password:pw}); if(error) throw new Error(authMsg(error)); },
-    async forgot(email){ const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:BASE+'?recovery=1'}); if(error) throw new Error(authMsg(error)); },
+    async login(email,pw){ const captchaToken=await window.yzCaptcha?.(); const {error}=await sb.auth.signInWithPassword({email,password:pw,options:{captchaToken}}); if(error) throw new Error(authMsg(error)); },
+    async forgot(email){ const captchaToken=await window.yzCaptcha?.(); const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:BASE+'?recovery=1',captchaToken}); if(error) throw new Error(authMsg(error)); },
     async ready(){ await sb.auth.getSession(); },
     async reset(){ await sb.auth.signOut(); }
   };

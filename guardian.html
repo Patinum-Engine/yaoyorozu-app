@@ -70,6 +70,7 @@ button{box-shadow:0 3px 0 var(--shu2)}button.sub{box-shadow:none;background:var(
 </div>
 
 <script src="config.js"></script>
+<script src="captcha.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 {
@@ -96,10 +97,12 @@ function s1(mode){
   document.getElementById('go').onclick=async()=>{ email=document.getElementById('em').value.trim(); const pw=document.getElementById('pw').value;
     if(!email||!pw) return fail('メールアドレスとパスワードを入力してください');
     if(mode==='new'){ if(pw.length<8) return fail('パスワードは8文字以上にしてください');
-      const {error}=await sb.auth.signUp({email,password:pw,options:{emailRedirectTo:location.origin+location.pathname}}); if(error) return fail(error);
+      let captchaToken; try{ captchaToken=await window.yzCaptcha(); }catch(e){ return fail(e.message); }
+      const {error}=await sb.auth.signUp({email,password:pw,options:{emailRedirectTo:location.origin+location.pathname,captchaToken}}); if(error) return fail(error);
       box.innerHTML=`<p>${esc(email)} に確認メールを送りました。メールのリンクを押してから、ログインしてください。</p><button id="lg">ログインへ</button>`;
       document.getElementById('lg').onclick=()=>s1('login'); return; }
-    const {error}=await sb.auth.signInWithPassword({email,password:pw});
+    let captchaToken; try{ captchaToken=await window.yzCaptcha(); }catch(e){ return fail(e.message); }
+    const {error}=await sb.auth.signInWithPassword({email,password:pw,options:{captchaToken}});
     if(error) return fail(/confirm/i.test(error.message)?'メールアドレスの確認がまだです。確認メールのリンクを押してください':'メールアドレスかパスワードが違います');
     route(); };
 }
