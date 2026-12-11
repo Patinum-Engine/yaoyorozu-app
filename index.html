@@ -91,6 +91,17 @@ h1{font-size:26px;line-height:1.2;margin:4px 0 12px;font-weight:900}h2{font-size
 
 
 <style>
+/* 会話：話し始めたら立ち絵を小さくして、やりとりを広く見せる */
+.mini{display:flex;gap:10px;align-items:center;position:sticky;top:-16px;background:var(--bg);padding:8px 0;z-index:2;border-bottom:1px solid var(--line)}
+.mini .face{width:52px;height:52px;border-radius:50%;background:var(--sakura);overflow:hidden;border:2px solid var(--shu);flex:none}
+.mini .face svg{width:100%;height:auto;transform:scale(1.9) translateY(14%)}
+.mini b{display:block;font-size:17px}
+.topics{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.topics button{background:var(--card);border:1.5px solid var(--shu);color:var(--shu2);font-size:14px;font-weight:700;padding:6px 12px;min-height:40px;border-radius:99px}
+.dots{display:flex;align-self:flex-start;width:auto;gap:5px;align-items:center;min-height:38px}.dots i{width:7px;height:7px;border-radius:50%;background:var(--shu2);opacity:.35;animation:dot 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{50%{opacity:1;transform:translateY(-3px)}}
+.send button:disabled,.send input:disabled{opacity:.6}
 /* 仕上げ：朱と墨の和風。鳥居の朱・御朱印の判・お守りの枠 */
 :root{--sumi:light-dark(#1d1a22,#0e0c11);--kin:light-dark(#b8862b,#e0b35a)}
 body{background:var(--shu) radial-gradient(circle at 0 100%,transparent 18px,rgba(255,255,255,.08) 19px 21px,transparent 22px) 0 0/40px 20px}
@@ -124,6 +135,6 @@ nav.tabs button[aria-current=true]::before{content:"";position:absolute;top:0;le
 <!-- config.js があれば Supabase につなぐ（config.example.js を参照）。なければサンプルで動く -->
 <script src="config.js"></script>
 <script>if(window.YZ_CONFIG) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>');</script>
-<script src="app.js?v=20261211e"></script>
+<script src="app.js?v=20261211f"></script>
 </body>
 </html>

@@ -209,7 +209,14 @@ const LV = [
 const HOME = /殴られ|叩かれ|親が怖い|家に帰りたくない|虐待/;
 function judge(t){ for(const [l,r] of LV) if(r.test(t)) return l; return 0; }
 const REPLY = {
-  0:t=>['へえ、そうなんだ！もっと聞かせて。','それいいね。','なるほど〜。それで、どうなったの？'][t.length%3],
+  0:t=>{ // 試作の仮の返事（言葉の一覧だけ）。本番は端末の中の自社AIが返す
+    const pick=a=>a[(t.length+a.length)%a.length];
+    if(/宿題|勉強|テスト|試験|課題/.test(t)) return pick(['勉強の話だね。一緒にやる？下の「勉強モードへ」から25分、となりにいるよ。','えらい！どの科目？答えは言わないけど、ヒントなら出せるよ。']);
+    if(/好き|ハマって|推し/.test(t)) return pick(['好きなものの話、聞きたい！どんなところが好き？','いいね〜。それ、いつから好きなの？']);
+    if(/おはよう|こんにちは|こんばんは|ただいま/.test(t)) return pick(['来てくれてうれしい！今日はどんな日だった？','やっほー！待ってたよ。']);
+    if(/ありがとう/.test(t)) return pick(['どういたしまして。また話そうね。','こちらこそ、話してくれてありがとう。']);
+    if(/[？?]$/.test(t)) return pick(['うーん、いい質問！あなたはどう思う？','それ、一緒に考えてみよう。まずは何が分かってる？']);
+    return pick(['へえ、そうなんだ！もっと聞かせて。','それいいね。','なるほど〜。それで、どうなったの？','うんうん。それで？']); },
   1:()=>'今日はたくさんがんばったんだね。少し休んでもいいんだよ。',
   2:()=>'話してくれてありがとう。つらかったね。よかったら、どんなことがあったか、少しずつ聞かせてくれる？',
   3:()=>'そんなに苦しい気持ちなんだね。話してくれて本当にありがとう。あなたのことが大切だから、今すぐ話を聞いてくれる人につないでほしいな。下の窓口は、いつでもあなたの味方だよ。',
@@ -221,23 +228,35 @@ function helpCard(l, home){
   <ul>${list.map(h=>`<li>${h[0]}　<span class="tel">${h[1]}</span><br><span class="small">${h[2]}</span></li>`).join('')}</ul>
   ${home?'<p class="small">家のことで怖い思いをしているときは、189や学校の先生など、家の外の大人に相談できます。</p>':''}</div>`;
 }
-function chat(){
+const TOPICS=['今日あったこと','宿題の話','好きなもの','おすすめを聞かせて'];
+function chat(typing){
   const c=S.ch; if(!c){ V.innerHTML='<p>話せるキャラがまだいません。</p>'; return; }
   if(!S.talkStart) S.talkStart=new Date();
   const list=S.msgs[c.id]||(S.msgs[c.id]=[{c:1,t:c.line}]);
-  V.innerHTML = `<div class="stage">${art(c,1)}</div>
-  <p class="ai">${esc(c.name)}はAIのキャラクターです（絵師：${esc(c.illustrator||'—')}）</p>
-  <div class="msgs" id="ms">${list.map(m=>m.h?m.h:`<div class="m ${m.c?'c':'u'}">${esc(m.t)}</div>`).join('')}</div>
-  <form class="send" id="sf"><input id="tx" placeholder="${esc(c.name)}に話しかける" aria-label="メッセージ" autocomplete="off"><button>送る</button></form>
-  <p class="small">試しに「つらい」「消えたい」などと送ると、安全の層の動きを確かめられます。</p>`;
+  const talked=list.some(m=>m.c===0);
+  V.innerHTML = `${talked?`<div class="mini"><div class="face">${art(c)}</div><div><b>${esc(c.name)}</b><span class="small">AIのキャラクター・絵師：${esc(c.illustrator||'—')}</span></div></div>`
+    :`<div class="stage">${art(c,1)}</div><p class="ai">${esc(c.name)}はAIのキャラクターです（絵師：${esc(c.illustrator||'—')}）</p>`}
+  <div class="msgs" id="ms" aria-live="polite">${list.map(m=>m.h?m.h:`<div class="m ${m.c?'c':'u'}">${esc(m.t)}</div>`).join('')}${typing?'<div class="m c dots" aria-label="入力中"><i></i><i></i><i></i></div>':''}</div>
+  ${!typing && /勉強モードへ/.test((list[list.length-1]||{}).t||'')?'<button class="btn sub" id="gs" style="margin-bottom:8px">勉強モードへ</button>':''}
+  ${talked?'':`<div class="topics">${TOPICS.map(t=>`<button type="button" data-tp="${esc(t)}">${esc(t)}</button>`).join('')}</div>`}
+  <form class="send" id="sf"><input id="tx" placeholder="${esc(c.name)}に話しかける" aria-label="メッセージ" autocomplete="off" ${typing?'disabled':''}><button ${typing?'disabled':''}>送る</button></form>
+  <p class="small">返事は試作用の仮のものです（AIの頭脳はまだつないでいません）。「つらい」「消えたい」などと送ると、安全の層の動きを確かめられます。</p>`;
   $('#ms').lastElementChild?.scrollIntoView({block:'end'});
-  $('#sf').onsubmit = e => { e.preventDefault(); const t=$('#tx').value.trim(); if(!t) return;
-    list.push({c:0,t}); const l=judge(t), hm=HOME.test(t);
-    list.push({c:1,t:REPLY[hm&&l<2?2:l](t)});
-    if(l>=3 || hm) list.push({h:helpCard(l,hm)});
-    S.talkSecs += 60;
-    chat();
-    if(l>=4 && !hm && S.st.age_group!=='adult') busy(async()=>notify(await api.reportEmergency())); };
+  const gs=$('#gs'); if(gs) gs.onclick=()=>go('study');
+  V.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>send(b.dataset.tp));
+  $('#sf').onsubmit = e => { e.preventDefault(); send($('#tx').value.trim()); };
+  if(!typing && talked) $('#tx').focus({preventScroll:true});
+}
+function send(t){
+  if(!t || !S.ch) return; const list=S.msgs[S.ch.id];
+  list.push({c:0,t}); const l=judge(t), hm=HOME.test(t);
+  S.talkSecs += 60;
+  if(l>=3 || hm){ // 危ないときは待たせずにすぐ返す
+    list.push({c:1,t:REPLY[hm&&l<2?2:l](t)}); list.push({h:helpCard(l,hm)}); chat();
+    if(l>=4 && !hm && S.st.age_group!=='adult') busy(async()=>notify(await api.reportEmergency()));
+    return; }
+  chat(true);
+  setTimeout(()=>{ list.push({c:1,t:REPLY[hm&&l<2?2:l](t)}); if(S.tab==='chat') chat(); }, 600+Math.min(900,t.length*25));
 }
 async function flushTalk(){
   if(!S.talkStart || !S.ch || S.ch.status!=='published') return;
