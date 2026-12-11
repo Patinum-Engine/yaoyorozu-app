@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>YAOYOROZU アプリ試作</title>
-<meta name="claude:search" content="A phone-sized prototype of a character chat app. You sign up with a birth month, pick an original character, chat with it, run a 25-minute study timer and adjust guardian settings. Vermilion and sakura colours with rounded Japanese type, like a shipped mobile app.">
+<meta name="claude:search" content="A phone-sized prototype of a character chat app. You sign up with a birth month, pick an original character, chat with it, run a 25-minute study timer and adjust guardian settings. Vermilion and sumi-ink colours with a torii logo, omamori-shaped character cards and rounded Japanese type, like a shipped mobile app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -46,7 +46,7 @@ h1{font-size:26px;line-height:1.2;margin:4px 0 12px;font-weight:900}h2{font-size
 .sample{font-size:12px;color:var(--mute);margin:0 0 8px}
 </style>
 <div class="shell">
-<header class="top"><span class="logo">YAOYOROZU</span><span class="pill" id="who">未登録</span></header>
+<header class="top"><span class="logo"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M2 5q14-4 28 0" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M5 10h22M9 6v17M23 6v17" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/></svg><span><b>八百万</b><small>YAOYOROZU</small></span></span><span class="pill" id="who">未登録</span></header>
 <main id="view"></main>
 <nav class="tabs" id="tabs" hidden>
 <button data-t="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h16M6 9v11M18 9v11M3 5h18"/></svg>ホーム</button>
@@ -89,9 +89,41 @@ h1{font-size:26px;line-height:1.2;margin:4px 0 12px;font-weight:900}h2{font-size
 .toast{position:absolute;left:16px;right:16px;bottom:84px;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:14px;z-index:6;font-size:15px}
 </style>
 
+
+<style>
+/* 仕上げ：朱と墨の和風。鳥居の朱・御朱印の判・お守りの枠 */
+:root{--sumi:light-dark(#1d1a22,#0e0c11);--kin:light-dark(#b8862b,#e0b35a)}
+body{background:var(--shu) radial-gradient(circle at 0 100%,transparent 18px,rgba(255,255,255,.08) 19px 21px,transparent 22px) 0 0/40px 20px}
+.top{background:var(--sumi);color:#fff;border-bottom:3px solid var(--shu);padding:10px 16px}
+.logo{display:flex;align-items:center;gap:8px;color:#fff}.logo svg{width:30px;height:24px;color:var(--shu)}
+.logo b{font-size:19px;font-weight:900;letter-spacing:.08em;display:block;line-height:1.1}.logo small{display:block;font-size:10px;letter-spacing:.22em;color:#d9cfd6;line-height:1.2}
+.pill{background:var(--shu);color:#fff;font-weight:700}
+h2{display:flex;align-items:center;gap:8px}h2::before{content:"";width:9px;height:9px;background:var(--shu);transform:rotate(45deg);flex:none}
+nav.tabs{border-top:0;box-shadow:0 -1px 0 var(--line)}
+nav.tabs button{position:relative}
+nav.tabs button[aria-current=true]::before{content:"";position:absolute;top:0;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--shu)}
+/* ホーム：今日のお話し相手 */
+.hero{background:var(--sumi);color:#fff;border-radius:22px;padding:14px;display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center;position:relative;overflow:hidden;margin:6px 0 4px}
+.hero::after{content:"";position:absolute;inset:6px;border:1.5px solid rgba(229,72,46,.55);border-radius:17px;pointer-events:none}
+.hero .pic{background:var(--sakura);border-radius:16px;aspect-ratio:1;display:grid;place-items:end center;overflow:hidden}
+.hero .pic svg{width:100%;height:auto;display:block}
+.hero small{color:#d9cfd6;font-size:13px}.hero b{display:block;font-size:24px;font-weight:900;line-height:1.2;margin:2px 0}
+.hero .by{font-size:13px;color:#d9cfd6}
+.hero .want{background:var(--shu);color:#fff;margin-top:10px;position:relative;z-index:1}
+.greet{font-size:24px}.greet span{color:var(--shu2)}
+/* 欲しいの判（目標に届いたら御朱印のような判を押す） */
+.omamori{position:relative}
+.hanko{position:absolute;right:6px;top:8px;width:52px;height:52px;border:3px double var(--shu);color:var(--shu);border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:14px;line-height:1.1;text-align:center;transform:rotate(-12deg);background:color-mix(in srgb,var(--card) 80%,transparent)}
+.count{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:2px}
+/* マイページの数字：判のような丸枠 */
+.stat div{background:var(--card);border:2px solid var(--sakura)}
+.note{border-left:4px solid var(--shu)}
+.btn{box-shadow:0 3px 0 var(--shu2)}.btn.sub{box-shadow:none}.btn:active{transform:translateY(2px);box-shadow:none}
+@media(prefers-reduced-motion:reduce){.btn:active{transform:none}}
+</style>
 <!-- config.js があれば Supabase につなぐ（config.example.js を参照）。なければサンプルで動く -->
 <script src="config.js"></script>
 <script>if(window.YZ_CONFIG) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>');</script>
-<script src="app.js?v=20261211d"></script>
+<script src="app.js?v=20261211e"></script>
 </body>
 </html>

@@ -177,21 +177,25 @@ function blocked(){
 /* ---------- ホーム ---------- */
 function home(){
   const talk=S.chars.filter(c=>c.status==='published'), show=S.chars.filter(c=>c.status==='showcase');
-  V.innerHTML = `<h1>${esc(S.st.name)}さん、こんにちは</h1>
+  const hr=new Date().getHours(), hi=hr<5?'こんばんは':hr<11?'おはよう':hr<18?'こんにちは':'こんばんは';
+  V.innerHTML = `<h1 class="greet"><span>${esc(S.st.name)}</span>さん、${hi}</h1>
   ${api.mode==='sample'?'<p class="sample">キャラと絵師の名前は試作用のサンプルです</p>':''}
-  <h2>話せるキャラ</h2><div class="chars">${talk.map(card).join('')||'<p class="small">まだいません</p>'}</div>
+  <h2>話せるキャラ</h2>${talk.map(hero).join('')||'<p class="small">まだいません</p>'}
   <h2>「欲しい」で形になるキャラ</h2><p class="small">「欲しい」が目標に届くと、3Dのフィギュアになります。</p>
   <div class="chars">${show.map(card).join('')}</div>`;
   V.querySelectorAll('[data-talk]').forEach(b=>b.onclick=()=>{S.ch=S.chars.find(c=>c.id===b.dataset.talk);go('chat');});
   V.querySelectorAll('[data-want]').forEach(b=>b.onclick=()=>busy(async()=>{ b.disabled=true;
     const r=await api.toggleWant(b.dataset.want), c=S.chars.find(x=>x.id===b.dataset.want); c.wanted=r.wanted; c.want_count=r.want_count; home(); }));
 }
+function hero(c){
+  return `<div class="hero"><div class="pic">${art(c)}</div><div><small>今日のお話し相手</small><b>${esc(c.name)}</b><span class="by">絵師：${esc(c.illustrator||'—')}</span>
+  <button class="want" data-talk="${esc(c.id)}">話す</button></div></div>`;
+}
 function card(c){
-  const p=Math.min(100,Math.round(c.want_count/c.want_goal*100));
-  return `<div class="omamori"><div class="pic">${art(c)}</div><b>${esc(c.name)}</b><span class="by">絵師：${esc(c.illustrator||'—')}</span>
-  ${c.status==='published'?`<button class="want" data-talk="${esc(c.id)}">話す</button>`
-     :`<div class="bar" aria-label="目標まで${p}%"><i style="width:${p}%"></i></div><span class="small">${c.want_count} / ${c.want_goal}</span>
-       <button class="want" data-want="${esc(c.id)}" aria-pressed="${!!c.wanted}">${c.wanted?'欲しい済み':'欲しい'}</button>`}</div>`;
+  const p=Math.min(100,Math.round(c.want_count/c.want_goal*100)), done=c.want_count>=c.want_goal;
+  return `<div class="omamori">${done?'<span class="hanko" aria-label="目標達成">目標<br>達成</span>':''}<div class="pic">${art(c)}</div><b>${esc(c.name)}</b><span class="by">絵師：${esc(c.illustrator||'—')}</span>
+  <div class="bar" aria-label="目標まで${p}%"><i style="width:${p}%"></i></div><div class="count"><span>欲しい ${c.want_count}</span><span>目標 ${c.want_goal}</span></div>
+  <button class="want" data-want="${esc(c.id)}" aria-pressed="${!!c.wanted}">${c.wanted?'欲しい済み':'欲しい'}</button></div>`;
 }
 
 /* ---------- 会話と安全の層 ---------- */
@@ -390,7 +394,7 @@ async function go(t){
   S.tab=t; $('#tabs').hidden=false;
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current', b.dataset.t===t));
   if(S.st.blocked_reason && t!=='me') { blocked(); return; }
-  ({home,chat,study,me})[t](); V.scrollTop=0;
+  ({home,chat,study,me})[t](); V.scrollTop=0; window.scrollTo(0,0);
 }
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t));
 addEventListener('pagehide', ()=>{ flushTalk(); });
