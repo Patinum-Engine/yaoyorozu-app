@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>YAOYOROZU 保護者の方へ</title>
-<meta name="claude:search" content="A guardian page for a character chat app. A parent signs in with a confirmed email, enters the child's eight-letter guardian code, chooses consents for use, monthly billing and emergency alerts, then sets night-time and daily limits. Calm white page with vermilion accents.">
+<meta name="claude:search" content="A guardian page for a character chat app. A parent signs in with a confirmed email, enters the child's eight-letter guardian code, chooses consents for use, monthly billing and emergency alerts, then sets night-time and daily limits. Calm white page with a sumi-ink header, torii logo and an omamori-framed card in vermilion.">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 保護者向け。丁寧で落ち着いた説明、決めることを1画面に1つ
@@ -43,9 +43,25 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .kid h2{font-size:18px;margin:0 0 4px}
 .row{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:8px 0}
 .row select{width:auto}
+/* アプリと同じ見た目：朱と墨の和風 */
+:root{--sumi:light-dark(#1d1a22,#0e0c11);--sakura:light-dark(#fbe3e6,#3a2228)}
+.top{background:var(--sumi);color:#fff;border-bottom:3px solid var(--shu)}
+.top>div{max-width:560px;margin:0 auto;padding:10px 18px;display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:8px;color:#fff}.logo svg{width:30px;height:24px;color:var(--shu)}
+.logo b{font-size:19px;font-weight:900;letter-spacing:.08em;display:block;line-height:1.1}.logo small{display:block;font-size:10px;letter-spacing:.22em;color:#d9cfd6;line-height:1.2}
+.pill{font-size:13px;background:var(--shu);color:#fff;font-weight:700;padding:3px 10px;border-radius:99px}
+.steps{counter-reset:s;gap:4px}
+.steps div{position:relative;background:var(--bg);border:1.5px solid var(--line)}
+.steps div.on{border-color:var(--shu)}
+.card{background:var(--bg);border:2px solid var(--shu);border-radius:22px 22px 16px 16px;position:relative;margin-top:14px}
+.card::before{content:"";position:absolute;top:-9px;left:50%;width:24px;height:12px;margin-left:-12px;border:3px solid var(--shu);border-bottom:0;border-radius:12px 12px 0 0;background:var(--bg)}
+button{box-shadow:0 3px 0 var(--shu2)}button.sub{box-shadow:none;background:var(--sakura);border:0}button:active{transform:translateY(2px);box-shadow:none}
+.agree:has(input:checked){border-color:var(--shu);background:color-mix(in srgb,var(--sakura) 55%,var(--bg))}
+.kid h2{display:flex;align-items:center;gap:8px}.kid h2::before{content:"";width:9px;height:9px;background:var(--shu);transform:rotate(45deg);flex:none}
+@media(prefers-reduced-motion:reduce){button:active{transform:none}}
 </style>
+<header class="top"><div><span class="logo"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M2 5q14-4 28 0" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M5 10h22M9 6v17M23 6v17" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/></svg><span><b>八百万</b><small>YAOYOROZU</small></span></span><span class="pill">保護者の方へ</span></div></header>
 <div class="wrap">
-<span class="logo">YAOYOROZU</span>
 <h1>保護者の方へ</h1>
 <p>お子さまがキャラクターと話したり、一緒に勉強したりするアプリです。話し相手はAIです。この画面で、お子さまの利用への同意と、利用時間の設定ができます。</p>
 <div class="steps" id="steps"><div>1 ログイン</div><div>2 コード入力</div><div>3 同意</div><div>4 設定</div></div>
