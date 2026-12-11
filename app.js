@@ -67,6 +67,8 @@ const Live = (cfg) => {
     async reportStudy(id, started, secs){ return await rpc('report_study',{p_character_id:id,p_started_at:started.toISOString(),p_focus_seconds:secs,p_device_id:DEVICE}); },
     async reportEmergency(){ return await rpc('report_emergency'); },
     async canSubscribe(){ return one(await rpc('can_subscribe')); },
+    async checkout(plan){ const {data,error}=await sb.functions.invoke('create-checkout',{body:{plan}});
+      if(error){ let m='支払い画面を開けませんでした'; try{ m=(await error.context.json()).error||m; }catch(e){} throw new Error(m); } return data.url; },
     async ack(v){ if(v) await rpc('ack_emergency_notification'); },
     async guardianCode(){ return one(await rpc('create_guardian_code')); },
     demoGuardian:null, demoLimits:null,
@@ -259,8 +261,8 @@ function me(){
   V.innerHTML = `<h1>マイページ</h1>
   <div class="stat"><div><b>${h}:${String(m).padStart(2,'0')}</b>今日の会話</div><div><b>${st.study_days}</b>勉強した日</div><div><b>${S.chars.filter(c=>c.wanted).length}</b>欲しい</div></div>
   <h2>プラン</h2>
-  <div class="set"><span>スマホ版<br><span class="small">月額800円（税込）</span></span><button class="btn sub" style="width:auto" id="p1">選ぶ</button></div>
-  <div class="set"><span>勉強モード<br><span class="small">月額1,000円（税込）</span></span><button class="btn sub" style="width:auto" id="p2">選ぶ</button></div>
+  ${st.subscribed?'<div class="note">月額プランに加入中です。</div>':`<div class="set"><span>スマホ版<br><span class="small">月額800円（税込）</span></span><button class="btn sub" style="width:auto" id="p1">選ぶ</button></div>
+  <div class="set"><span>勉強モード<br><span class="small">月額1,000円（税込）</span></span><button class="btn sub" style="width:auto" id="p2">選ぶ</button></div>`}
   <div id="pl"></div>
   ${g!=='adult'?`<h2>保護者の方の設定</h2>
   <div class="set"><span>深夜（23時〜6時）は使えないようにする</span><button class="switch" role="switch" aria-checked="${!!st.night_block}" id="nt" aria-label="深夜の制限" ${api.demoLimits?'':'disabled'}></button></div>
@@ -269,10 +271,20 @@ function me(){
   ${st.age>=16?`<div class="set"><span>危険なときに保護者へ知らせる仕組みに同意する</span><button class="switch" role="switch" aria-checked="${!!st.emergency_ack}" id="ak" aria-label="緊急通知への同意"></button></div>`:''}`:''}
   <h2>困ったときは</h2>${helpCard(3,false)}
   <p></p><button class="btn sub" id="reset">${api.mode==='sample'?'最初からやり直す（試作）':'ログアウト'}</button>`;
-  const pick=()=>busy(async()=>{ const r=await api.canSubscribe();
-    $('#pl').innerHTML = !r.ok ? `<div class="note">${esc(r.reason)}</div>`
-      : '<div class="note">次に最終確認画面（金額・更新日・解約方法）を出して、決済に進みます（決済はまだつないでいません）。</div>'; });
-  $('#p1').onclick=pick; $('#p2').onclick=pick;
+  const PL={phone:['スマホ版',800],study:['勉強モード',1000]};
+  const pick=plan=>busy(async()=>{ const r=await api.canSubscribe();
+    if(!r.ok){ $('#pl').innerHTML=`<div class="note">${esc(r.reason)}</div>`; return; }
+    const [nm,yen]=PL[plan], d=new Date();
+    // 最終確認画面（特定商取引法：申し込みの前に、金額・支払時期・期間・解約の方法を示す）
+    $('#pl').innerHTML=`<div class="note"><b>お申し込み内容の確認</b><br>
+      プラン：${nm}<br>料金：月額${yen.toLocaleString()}円（税込）<br>
+      お支払い：今日（${d.getMonth()+1}月${d.getDate()}日）に1か月分。以後、毎月同じ日に自動で更新されます<br>
+      解約：いつでもできます。解約すると次の更新日から料金はかかりません（日割りの返金はありません）<br>
+      ${api.checkout?'<span class="small">いまはテスト用です。実際の料金はかかりません。</span>':''}</div>
+      <button class="btn" id="buy">${api.checkout?'同意して支払い画面へ進む':'（試作）支払いはつないでいません'}</button>`;
+    $('#buy').onclick=()=>busy(async()=>{ if(!api.checkout) return toast('試作のサンプルでは支払いに進めません'); $('#buy').disabled=true; $('#buy').textContent='支払い画面を開いています…';
+      try{ location.href=await api.checkout(plan); }catch(e){ $('#buy').disabled=false; $('#buy').textContent='同意して支払い画面へ進む'; throw e; } }); });
+  const p1=$('#p1'), p2=$('#p2'); if(p1) p1.onclick=()=>pick('phone'); if(p2) p2.onclick=()=>pick('study');
   const nt=$('#nt'), lm=$('#lm'), ak=$('#ak');
   if(nt && api.demoLimits) nt.onclick=()=>busy(async()=>{ await api.demoLimits(!st.night_block, st.daily_limit_minutes); await refresh(); me(); });
   if(lm && api.demoLimits) lm.onchange=e=>busy(async()=>{ await api.demoLimits(st.night_block, e.target.value?+e.target.value:null); await refresh(); });
@@ -295,5 +307,14 @@ async function go(t){
 }
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t));
 addEventListener('pagehide', ()=>{ flushTalk(); });
-(async()=>{ await busy(refresh); if(S.st){ await busy(loadChars); go('home'); } else signup(); })();
+(async()=>{
+  const q=new URLSearchParams(location.search); const back=q.get('paid')?'paid':q.get('canceled')?'canceled':null;
+  if(back) history.replaceState(null,'',location.pathname);
+  await busy(refresh); if(!S.st) return signup();
+  await busy(loadChars);
+  if(back==='canceled'){ go('me'); toast('お申し込みは取りやめました'); return; }
+  if(back==='paid'){ go('me'); toast('お支払いを確認しています…');
+    for(let i=0;i<10 && !S.st.subscribed;i++){ await new Promise(r=>setTimeout(r,2000)); await busy(refresh); }
+    if(S.tab==='me') me(); toast(S.st.subscribed?'月額プランに加入しました':'確認に時間がかかっています。少したってから開き直してください'); return; }
+  go('home'); })();
 }
