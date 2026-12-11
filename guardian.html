@@ -75,12 +75,12 @@ function s1(mode){
   <label for="em">保護者の方のメールアドレス</label><input id="em" type="email" autocomplete="email" placeholder="parent@example.com" value="${esc(email)}">
   <label for="pw">パスワード${mode==='new'?'（8文字以上）':''}</label><input id="pw" type="password" autocomplete="${mode==='new'?'new-password':'current-password'}" style="width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;background:var(--bg);color:var(--ink)">
   <button id="go">${mode==='new'?'登録して確認メールを受け取る':'ログイン'}</button><div class="err" id="err"></div>
-  ${mode==='new'?'<p class="small">確認メールのリンクを押すと、メールアドレスの確認が済みます。リンクの先の画面が開けなくても、確認は済んでいます。そのあと「ログイン」からお入りください。</p>':''}`;
+  ${mode==='new'?'<p class="small">確認メールのリンクを押すと、メールアドレスの確認が済みます。リンクを押すとこの画面が開きます。ログインしていなければ「ログイン」からお入りください。</p>':''}`;
   document.getElementById('tl').onclick=()=>s1('login'); document.getElementById('tn').onclick=()=>s1('new');
   document.getElementById('go').onclick=async()=>{ email=document.getElementById('em').value.trim(); const pw=document.getElementById('pw').value;
     if(!email||!pw) return fail('メールアドレスとパスワードを入力してください');
     if(mode==='new'){ if(pw.length<8) return fail('パスワードは8文字以上にしてください');
-      const {error}=await sb.auth.signUp({email,password:pw}); if(error) return fail(error);
+      const {error}=await sb.auth.signUp({email,password:pw,options:{emailRedirectTo:location.origin+location.pathname}}); if(error) return fail(error);
       box.innerHTML=`<p>${esc(email)} に確認メールを送りました。メールのリンクを押してから、ログインしてください。</p><button id="lg">ログインへ</button>`;
       document.getElementById('lg').onclick=()=>s1('login'); return; }
     const {error}=await sb.auth.signInWithPassword({email,password:pw});
