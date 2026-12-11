@@ -46,10 +46,21 @@ const Mock = () => {
     async demoGuardian(){ me.g=true; me.e=true; },
     async demoLimits(night, limit){ me.night=night; me.limit=limit; },
     async reset(){ Object.assign(me,{p:null,wants:{},talk:0,study:new Set(),night:false,limit:null,g:false,e:false,ack:false}); }
+    ,async account(){ return null; }
   };
 };
 
 /* 本番：Supabase（匿名ログイン → 登録の仕上げ） */
+const BASE = location.origin + location.pathname;
+// Supabase の英語のエラーを、利用者に分かる言葉にする
+function authMsg(e){ const m=(e&&e.message)||'';
+  if(/Invalid login credentials/i.test(m)) return 'メールアドレスかパスワードが違います';
+  if(/Email not confirmed/i.test(m)) return 'メールアドレスの確認がまだです。確認メールのリンクを押してください';
+  if(/already (been )?registered|already exists/i.test(m)) return 'このメールアドレスは、別のアカウントで使われています';
+  if(/Password should be at least|weak/i.test(m)) return 'パスワードは8文字以上で、英字と数字を混ぜてください';
+  if(/rate limit|too many/i.test(m)) return '短い時間に何度も送りました。少したってから試してください';
+  if(/invalid.*email|Unable to validate email/i.test(m)) return 'メールアドレスの形が正しくありません';
+  return m || 'うまくいきませんでした'; }
 const Live = (cfg) => {
   const sb = window.supabase.createClient(cfg.url, cfg.anonKey);
   const rpc = async (fn, args) => { const {data, error} = await sb.rpc(fn, args); if(error) throw new Error(error.message); return data; };
@@ -74,6 +85,14 @@ const Live = (cfg) => {
     async ack(v){ if(v) await rpc('ack_emergency_notification'); },
     async guardianCode(){ return one(await rpc('create_guardian_code')); },
     demoGuardian:null, demoLimits:null,
+    // アカウントの引き継ぎ（匿名のアカウントに、メールとパスワードを付ける）
+    async account(){ const {data}=await sb.auth.getUser(); const u=data.user; if(!u) return null;
+      return {anon:!!u.is_anonymous, email:u.email||'', pending:u.new_email||'', hasPassword:!!(u.user_metadata&&u.user_metadata.has_password)}; },
+    async linkEmail(email){ const {error}=await sb.auth.updateUser({email},{emailRedirectTo:BASE+'?linked=1'}); if(error) throw new Error(authMsg(error)); },
+    async setPassword(pw){ const {error}=await sb.auth.updateUser({password:pw, data:{has_password:true}}); if(error) throw new Error(authMsg(error)); },
+    async login(email,pw){ const {error}=await sb.auth.signInWithPassword({email,password:pw}); if(error) throw new Error(authMsg(error)); },
+    async forgot(email){ const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:BASE+'?recovery=1'}); if(error) throw new Error(authMsg(error)); },
+    async ready(){ await sb.auth.getSession(); },
     async reset(){ await sb.auth.signOut(); }
   };
 };
@@ -122,7 +141,9 @@ function signup(){
    <span class="small">年齢の確認だけに使います。日にちは聞きません。</span></div>
   <label class="check"><input type="checkbox" id="tos" required><span>利用規約とプライバシーポリシーに同意します。会話の中身は、運営にも保護者にも送られません。</span></label>
   <button class="btn" id="sub">登録する</button></form>
+  ${api.login?'<p></p><button class="btn sub" id="old">前に使っていた方（引き継ぎ）</button>':''}
   <p class="small">${api.mode==='live'?'データベースにつながっています。':'サンプルのデータで動いています（データベースには保存しません）。'}</p>`;
+  const old=$('#old'); if(old) old.onclick=login;
   $('#f').onsubmit = e => { e.preventDefault(); $('#sub').disabled=true; busy(async()=>{
     await api.signup($('#nm').value.trim()||'ゲスト', +$('#yy').value, +$('#mm').value);
     await refresh(); await loadChars(); after(); }).finally(()=>{ const b=$('#sub'); if(b) b.disabled=false; }); };
@@ -257,6 +278,62 @@ async function finish(){
   await refresh(); if(S.tab==='study') study();
 }
 
+/* ---------- アカウントの引き継ぎ ---------- */
+const PW_RULE = '8文字以上で、英字と数字を混ぜてください';
+const pwOk = v => v.length>=8 && /[A-Za-z]/.test(v) && /[0-9]/.test(v);
+async function acct(){
+  const box=$('#acct'); if(!box || !api.account) return;
+  const a=await busy(api.account); if(!a || !$('#acct')) return;
+  const kid = S.st.age_group==='child' ? '<p class="small">13歳未満の方は、保護者の方といっしょに設定してください。</p>' : '';
+  let h='<h2>アカウントの引き継ぎ</h2>';
+  if(a.anon && !a.pending){
+    h+=`<p class="small">今は、この端末のこのブラウザだけのアカウントです。メールアドレスを登録しておくと、機種変更やブラウザのデータを消したあとも、同じアカウント（月額プランを含む）に戻れます。</p>${kid}
+    <div class="field"><label for="ae">メールアドレス</label><input id="ae" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com"></div>
+    <button class="btn sub" id="ab">確認メールを送る</button>`;
+  } else if(a.anon && a.pending){
+    h+=`<div class="note">${esc(a.pending)} に確認メールを送りました。メールのリンクを押すと、この画面に戻ってきます。</div>
+    <p class="small">届かないときは、迷惑メールのフォルダも見てください。</p><button class="btn sub" id="ar">もう一度送る</button>`;
+  } else if(!a.hasPassword){
+    h+=`<div class="note">メールアドレス（${esc(a.email)}）の確認が済みました。最後にパスワードを決めてください。</div>
+    <div class="field"><label for="ap">パスワード（${PW_RULE}）</label><input id="ap" type="password" autocomplete="new-password"></div>
+    <button class="btn" id="as">パスワードを決める</button>`;
+  } else {
+    h+=`<div class="note">引き継ぎの設定は済んでいます（${esc(a.email)}）。別の端末では、最初の画面の「前に使っていた方」から入れます。</div>`;
+  }
+  box.innerHTML=h;
+  const ab=$('#ab'); if(ab) ab.onclick=()=>busy(async()=>{ const e=$('#ae').value.trim(); if(!e) return toast('メールアドレスを入れてください');
+    ab.disabled=true; try{ await api.linkEmail(e); toast('確認メールを送りました'); acct(); } finally{ ab.disabled=false; } });
+  const ar=$('#ar'); if(ar) ar.onclick=()=>busy(async()=>{ ar.disabled=true; try{ await api.linkEmail(a.pending); toast('もう一度送りました'); } finally{ ar.disabled=false; } });
+  const as=$('#as'); if(as) as.onclick=()=>busy(async()=>{ const v=$('#ap').value; if(!pwOk(v)) return toast('パスワードは'+PW_RULE);
+    as.disabled=true; try{ await api.setPassword(v); toast('引き継ぎの設定ができました'); acct(); } finally{ as.disabled=false; } });
+}
+// 前に使っていた方のログイン（別の端末・ブラウザのデータを消したあと）
+function login(){
+  $('#tabs').hidden=true;
+  V.innerHTML=`<h1>前に使っていた方</h1>
+  <p>引き継ぎの設定で登録した、メールアドレスとパスワードで入ってください。</p>
+  <form id="lf"><div class="field"><label for="le">メールアドレス</label><input id="le" type="email" autocomplete="email" inputmode="email" required></div>
+  <div class="field"><label for="lp">パスワード</label><input id="lp" type="password" autocomplete="current-password" required></div>
+  <button class="btn" id="lb">ログイン</button></form>
+  <p></p><button class="btn sub" id="lfg">パスワードを忘れた</button>
+  <p></p><button class="btn sub" id="lbk">はじめての方はこちら</button>`;
+  $('#lf').onsubmit=e=>{ e.preventDefault(); $('#lb').disabled=true; busy(async()=>{
+    await api.login($('#le').value.trim(), $('#lp').value); await refresh();
+    if(!S.st) return signup(); await loadChars(); after(); }).finally(()=>{ const b=$('#lb'); if(b) b.disabled=false; }); };
+  $('#lfg').onclick=()=>busy(async()=>{ const e=$('#le').value.trim(); if(!e) return toast('先にメールアドレスを入れてください');
+    await api.forgot(e); toast('パスワードを決め直すメールを送りました'); });
+  $('#lbk').onclick=signup;
+}
+// パスワードを決め直す（メールのリンクから戻ってきたとき）
+function recovery(){
+  $('#tabs').hidden=true;
+  V.innerHTML=`<h1>パスワードを決め直す</h1>
+  <div class="field"><label for="rp">新しいパスワード（${PW_RULE}）</label><input id="rp" type="password" autocomplete="new-password"></div>
+  <button class="btn" id="rb">決める</button>`;
+  $('#rb').onclick=()=>busy(async()=>{ const v=$('#rp').value; if(!pwOk(v)) return toast('パスワードは'+PW_RULE);
+    await api.setPassword(v); toast('新しいパスワードにしました'); await refresh(); if(!S.st) return signup(); await loadChars(); go('home'); });
+}
+
 /* ---------- マイページ ---------- */
 function me(){
   const st=S.st, g=st.age_group, t=st.talk_seconds_today, h=Math.floor(t/3600), m=Math.floor(t%3600/60);
@@ -266,6 +343,7 @@ function me(){
   ${st.subscribed?`<div class="note">月額プランに加入中です。</div>${api.portal?'<button class="btn sub" id="pt">プランの確認・解約</button><p class="small">解約すると、次の更新日の前日まで使えて、それ以降の料金はかかりません。カードの変更や領収書の確認もここからできます。</p>':''}`:`<div class="set"><span>スマホ版<br><span class="small">月額800円（税込）</span></span><button class="btn sub" style="width:auto" id="p1">選ぶ</button></div>
   <div class="set"><span>勉強モード<br><span class="small">月額1,000円（税込）</span></span><button class="btn sub" style="width:auto" id="p2">選ぶ</button></div>`}
   <div id="pl"></div>
+  <div id="acct"></div>
   ${g!=='adult'?`<h2>保護者の方の設定</h2>
   <div class="set"><span>深夜（23時〜6時）は使えないようにする</span><button class="switch" role="switch" aria-checked="${!!st.night_block}" id="nt" aria-label="深夜の制限" ${api.demoLimits?'':'disabled'}></button></div>
   <div class="set"><label for="lm">1日に使える時間</label><select id="lm" ${api.demoLimits?'':'disabled'} style="width:auto;border:1.5px solid var(--line);border-radius:12px;min-height:44px;background:var(--card)">${[['','制限なし'],[30,'30分'],[60,'1時間'],[120,'2時間']].map(([v,tx])=>`<option value="${v}" ${String(st.daily_limit_minutes??'')===String(v)?'selected':''}>${tx}</option>`).join('')}</select></div>
@@ -287,6 +365,7 @@ function me(){
     $('#buy').onclick=()=>busy(async()=>{ if(!api.checkout) return toast('試作のサンプルでは支払いに進めません'); $('#buy').disabled=true; $('#buy').textContent='支払い画面を開いています…';
       try{ location.href=await api.checkout(plan); }catch(e){ $('#buy').disabled=false; $('#buy').textContent='同意して支払い画面へ進む'; throw e; } }); });
   const p1=$('#p1'), p2=$('#p2'); if(p1) p1.onclick=()=>pick('phone'); if(p2) p2.onclick=()=>pick('study');
+  acct();
   const pt=$('#pt'); if(pt) pt.onclick=()=>busy(async()=>{ pt.disabled=true; pt.textContent='開いています…';
     try{ location.href=await api.portal(); }catch(e){ pt.disabled=false; pt.textContent='プランの確認・解約'; throw e; } });
   const nt=$('#nt'), lm=$('#lm'), ak=$('#ak');
@@ -294,7 +373,11 @@ function me(){
   if(lm && api.demoLimits) lm.onchange=e=>busy(async()=>{ await api.demoLimits(st.night_block, e.target.value?+e.target.value:null); await refresh(); });
   if(ak) ak.onclick=()=>busy(async()=>{ if(api.mode==='live' && st.emergency_ack) return toast('同意の取り消しは、運営へのお問い合わせで受け付けます');
     await api.ack(!st.emergency_ack); await refresh(); me(); });
-  $('#reset').onclick=()=>busy(async()=>{ clearInterval(tick); await api.reset();
+  let warned=false;
+  $('#reset').onclick=()=>busy(async()=>{
+    if(api.account && !warned){ const a=await api.account(); if(a && a.anon){ warned=true;
+      $('#reset').insertAdjacentHTML('beforebegin','<div class="note">引き継ぎの設定をしていないので、ログアウトするとこのアカウント（月額プランを含む）に戻れなくなります。それでもよければ、もう一度押してください。</div>'); return; } }
+    clearInterval(tick); await api.reset();
     Object.assign(S,{st:null,ch:null,chars:[],msgs:{},talkStart:null,talkSecs:0,study:{left:1500,run:false,started:null,done:false}});
     $('#who').textContent='未登録'; signup(); });
 }
@@ -312,12 +395,15 @@ async function go(t){
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t));
 addEventListener('pagehide', ()=>{ flushTalk(); });
 (async()=>{
-  const q=new URLSearchParams(location.search); const back=q.get('paid')?'paid':q.get('canceled')?'canceled':q.get('portal')?'portal':null;
+  const q=new URLSearchParams(location.search); const back=q.get('paid')?'paid':q.get('canceled')?'canceled':q.get('portal')?'portal':q.get('linked')?'linked':q.get('recovery')?'recovery':null;
+  if(back && api.ready) await api.ready();   // メールのリンクで戻ってきたとき、アドレスの中のログイン情報を読み終えてから消す
   if(back) history.replaceState(null,'',location.pathname);
+  if(back==='recovery'){ await new Promise(r=>setTimeout(r,500)); return recovery(); }
   await busy(refresh); if(!S.st) return signup();
   await busy(loadChars);
   if(back==='canceled'){ go('me'); toast('お申し込みは取りやめました'); return; }
   if(back==='portal'){ go('me'); return; }
+  if(back==='linked'){ go('me'); toast('メールアドレスの確認が済みました'); return; }
   if(back==='paid'){ go('me'); toast('お支払いを確認しています…');
     for(let i=0;i<10 && !S.st.subscribed;i++){ await new Promise(r=>setTimeout(r,2000)); await busy(refresh); }
     if(S.tab==='me') me(); toast(S.st.subscribed?'月額プランに加入しました':'確認に時間がかかっています。少したってから開き直してください'); return; }
