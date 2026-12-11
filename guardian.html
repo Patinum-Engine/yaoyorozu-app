@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YAOYOROZU 保護者の方へ</title>
+<meta name="claude:search" content="A guardian page for a character chat app. A parent signs in with a confirmed email, enters the child's eight-letter guardian code, chooses consents for use, monthly billing and emergency alerts, then sets night-time and daily limits. Calm white page with vermilion accents.">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 保護者向け。丁寧で落ち着いた説明、決めることを1画面に1つ
+   IDEA: 学校の同意書。項目ごとに読んで、自分で選ぶ
+   PICTURE: 手順の帯（1 メール確認 → 2 コード → 3 同意 → 4 設定）と、いまの手順のカード
+   COLOUR and TYPE: 白地、朱 #e5482e を差し色、Zen Maru Gothic
+   LAYOUT: 1列、最大560px */
+:root{color-scheme:light dark;--shu:#e5482e;--shu2:light-dark(#c63a22,#ff7a5e);--bg:light-dark(#fff,#16131a);--card:light-dark(#faf6f6,#221d26);--ink:light-dark(#1d1a22,#f3eef2);--mute:light-dark(#6b6470,#b3a9b6);--line:light-dark(#eadde0,#3a3140)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Zen Maru Gothic",sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:560px;margin:0 auto;padding:24px 18px 48px}
+.logo{font-weight:900;color:var(--shu2)}
+h1{font-size:28px;line-height:1.2;margin:6px 0 10px;font-weight:900}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:16px 0}
+.steps div{font-size:13px;text-align:center;padding:6px 2px;border-radius:10px;background:var(--card);color:var(--mute)}
+.steps div.on{background:var(--shu);color:#fff;font-weight:700}
+.card{background:var(--card);border-radius:18px;padding:18px}
+label{display:block;font-weight:700;margin:12px 0 6px}
+input[type=email],input[type=text],select{width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;background:var(--bg);color:var(--ink)}
+.code{letter-spacing:.25em;text-transform:uppercase;font-weight:700}
+button{min-height:46px;border:0;border-radius:14px;background:var(--shu);color:#fff;font:inherit;font-weight:700;padding:10px 18px;width:100%;margin-top:14px;cursor:pointer}
+button.sub{background:var(--bg);color:var(--shu2);border:1.5px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2d2b6b;outline-offset:2px}
+.agree{display:flex;gap:10px;align-items:flex-start;margin:12px 0;padding:12px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg)}
+.agree input{width:22px;height:22px;margin-top:3px;accent-color:var(--shu);flex:none}
+.agree b{display:block}
+.small{font-size:14px;color:var(--mute)}
+.err{color:#c62828;font-weight:700;margin-top:10px}
+.kid{border-top:1px solid var(--line);padding:14px 0}
+.kid h2{font-size:18px;margin:0 0 4px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:8px 0}
+.row select{width:auto}
+</style>
+<div class="wrap">
+<span class="logo">YAOYOROZU</span>
+<h1>保護者の方へ</h1>
+<p>お子さまがキャラクターと話したり、一緒に勉強したりするアプリです。話し相手はAIです。この画面で、お子さまの利用への同意と、利用時間の設定ができます。</p>
+<div class="steps" id="steps"><div>1 ログイン</div><div>2 コード入力</div><div>3 同意</div><div>4 設定</div></div>
+<div class="card" id="box"></div>
+<p class="small" style="margin-top:16px">会話の中身は、運営にも保護者の方にも送られません。差し迫った危険があるときだけ、同意いただいた方に「今すぐ声をかけてほしい」とお知らせします（この仕組みは弁護士と確認中です）。</p>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const box=document.getElementById('box');
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const step=n=>document.querySelectorAll('#steps div').forEach((d,i)=>d.classList.toggle('on',i===n-1));
+if(!window.YZ_CONFIG||!window.supabase){ box.innerHTML='<p>この画面はまだ準備中です（接続先が設定されていません）。</p>'; }
+else{
+const sb=window.supabase.createClient(YZ_CONFIG.url,YZ_CONFIG.anonKey,{auth:{storageKey:'yz-guardian'}});   // お子さまのログインと混ざらないよう別に保存
+let email='';
+const fail=(e)=>{ const m=e?.message||String(e); const d=document.getElementById('err'); if(d) d.textContent=m; };
+
+// 試作：Supabase 標準のメール送信では文面を変えられず確認コード（6桁）を載せられないため、
+// 「メール＋パスワードで登録 → 確認メールのリンクを押す → ログイン」の形にしている。
+// 本番は独自のメール送信（SMTP）を設定し、6桁の確認コードの形に切り替える。
+function s1(mode){
+  step(1); mode=mode||'login';
+  box.innerHTML=`<div class="row" style="margin-top:0"><button class="${mode==='login'?'':'sub'}" id="tl" style="margin:0">ログイン</button><button class="${mode==='new'?'':'sub'}" id="tn" style="margin:0">はじめての方</button></div>
+  <label for="em">保護者の方のメールアドレス</label><input id="em" type="email" autocomplete="email" placeholder="parent@example.com" value="${esc(email)}">
+  <label for="pw">パスワード${mode==='new'?'（8文字以上）':''}</label><input id="pw" type="password" autocomplete="${mode==='new'?'new-password':'current-password'}" style="width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;background:var(--bg);color:var(--ink)">
+  <button id="go">${mode==='new'?'登録して確認メールを受け取る':'ログイン'}</button><div class="err" id="err"></div>
+  ${mode==='new'?'<p class="small">確認メールのリンクを押すと、メールアドレスの確認が済みます。リンクの先の画面が開けなくても、確認は済んでいます。そのあと「ログイン」からお入りください。</p>':''}`;
+  document.getElementById('tl').onclick=()=>s1('login'); document.getElementById('tn').onclick=()=>s1('new');
+  document.getElementById('go').onclick=async()=>{ email=document.getElementById('em').value.trim(); const pw=document.getElementById('pw').value;
+    if(!email||!pw) return fail('メールアドレスとパスワードを入力してください');
+    if(mode==='new'){ if(pw.length<8) return fail('パスワードは8文字以上にしてください');
+      const {error}=await sb.auth.signUp({email,password:pw}); if(error) return fail(error);
+      box.innerHTML=`<p>${esc(email)} に確認メールを送りました。メールのリンクを押してから、ログインしてください。</p><button id="lg">ログインへ</button>`;
+      document.getElementById('lg').onclick=()=>s1('login'); return; }
+    const {error}=await sb.auth.signInWithPassword({email,password:pw});
+    if(error) return fail(/confirm/i.test(error.message)?'メールアドレスの確認がまだです。確認メールのリンクを押してください':'メールアドレスかパスワードが違います');
+    route(); };
+}
+function s2(){
+  step(2);
+  box.innerHTML=`<label for="gc">お子さまの「保護者コード」（8文字）</label><input id="gc" class="code" type="text" maxlength="8" autocapitalize="characters" placeholder="ABCD2345">
+  <p class="small">お子さまのアプリの「保護者の方へ」の画面に表示されています。有効期限は72時間です。</p>
+  <label for="rel">お子さまとの関係</label><select id="rel"><option>母</option><option>父</option><option>祖父母</option><option>その他の法定代理人</option></select>
+  <label for="nm">お名前（任意）</label><input id="nm" type="text" maxlength="40">
+  <button id="go">次へ</button><button class="sub" id="out">ログアウト</button><div class="err" id="err"></div>`;
+  document.getElementById('go').onclick=()=>{ const c=document.getElementById('gc').value.trim(); if(c.length!==8) return fail('8文字のコードを入力してください');
+    s3({code:c,rel:document.getElementById('rel').value,name:document.getElementById('nm').value}); };
+  document.getElementById('out').onclick=async()=>{ await sb.auth.signOut(); s1('login'); };
+}
+function s3(v){
+  step(3);
+  box.innerHTML=`<p>内容をお読みのうえ、同意する項目を選んでください。</p>
+  <label class="agree" style="font-weight:500"><input type="checkbox" id="a1"><span><b>アプリの利用（必須）</b>お子さまがアプリを使うことに同意します。13歳未満のお子さまは、この同意がないと使えません。</span></label>
+  <label class="agree" style="font-weight:500"><input type="checkbox" id="a2"><span><b>月額プランの申し込み</b>お子さまが月額プラン（スマホ版 月額800円、勉強モード 月額1,000円、いずれも税込）に申し込むことに同意します。支払い方法は申し込みの画面で決めます。</span></label>
+  <label class="agree" style="font-weight:500"><input type="checkbox" id="a3"><span><b>緊急時のお知らせ</b>お子さまの会話から差し迫った危険が読み取れたときに、このメールアドレスへ「今すぐ声をかけてください」とお知らせすることに同意します。会話の内容は送りません。</span></label>
+  <button id="go">同意して登録する</button><button class="sub" id="back">戻る</button><div class="err" id="err"></div>`;
+  document.getElementById('back').onclick=s2;
+  document.getElementById('go').onclick=async()=>{ const a=i=>document.getElementById('a'+i).checked; if(!a(1)) return fail('アプリの利用への同意が必要です');
+    const {data,error}=await sb.rpc('guardian_accept',{p_code:v.code,p_relationship:v.rel,p_guardian_name:v.name,p_agree_use:true,p_agree_billing:a(2),p_agree_emergency:a(3)});
+    if(error) return fail(error); s4(`${esc(data)}さんの保護者として登録しました。`); };
+}
+async function s4(note){
+  step(4);
+  const {data,error}=await sb.rpc('guardian_children'); if(error){ box.innerHTML=`<div class="err">${esc(error.message)}</div>`; return; }
+  box.innerHTML=(note?`<p><b>${note}</b></p>`:'')+(data.length?data.map(k=>`<div class="kid"><h2>${esc(k.display_name)}さん</h2>
+   <p class="small">今日の利用：${Math.floor(k.talk_seconds_today/60)}分 ／ 月額プラン：${k.agreed_billing?'同意済み':'未同意'} ／ 緊急時のお知らせ：${k.agreed_emergency?'同意済み':'未同意'}</p>
+   <div class="row"><span>深夜（23時〜6時）は使えないようにする</span><input type="checkbox" data-n="${esc(k.child_id)}" ${k.night_block?'checked':''} style="width:24px;height:24px;accent-color:var(--shu)"></div>
+   <div class="row"><span>1日に使える時間</span><select data-l="${esc(k.child_id)}">${[['','制限なし'],[30,'30分'],[60,'1時間'],[120,'2時間']].map(([x,t])=>`<option value="${x}" ${String(k.daily_limit_minutes??'')===String(x)?'selected':''}>${t}</option>`).join('')}</select></div>
+   <button class="sub" data-s="${esc(k.child_id)}">この設定を保存する</button></div>`).join('')
+   :'<p>まだお子さまが登録されていません。</p>')+`<button id="more">別のお子さまを追加する</button><div class="err" id="err"></div>`;
+  box.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{ const id=b.dataset.s;
+    const n=box.querySelector(`[data-n="${id}"]`).checked, l=box.querySelector(`[data-l="${id}"]`).value;
+    const {error}=await sb.rpc('guardian_set_limits',{p_child:id,p_night_block:n,p_daily_limit_minutes:l?+l:null});
+    if(error) return fail(error); b.textContent='保存しました'; setTimeout(()=>b.textContent='この設定を保存する',2000); });
+  document.getElementById('more').onclick=s2;
+}
+async function route(){ const {data}=await sb.auth.getSession(); if(!data.session) return s1('login');
+  const {data:kids}=await sb.rpc('guardian_children'); (kids&&kids.length)?s4(''):s2(); }
+route();
+}
+}
+</script>
+</body>
+</html>
